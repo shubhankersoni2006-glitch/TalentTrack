@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: talenttrack-postgres
+    environment:
+      POSTGRES_USER: talenttrack_user
+      POSTGRES_PASSWORD: talenttrack_pass
+      POSTGRES_DB: talenttrack_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - talenttrack_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U talenttrack_user -d talenttrack_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: src/TalentTrack.API/Dockerfile
+    container_name: talenttrack-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=talenttrack_db;Username=talenttrack_user;Password=talenttrack_pass"
+      Jwt__Key: "TalentTrack-Super-Secret-Key-For-JWT-Signing-Change-In-Production-2026"
+      Jwt__Issuer: "TalentTrackAPI"
+      Jwt__Audience: "TalentTrackClient"
+      Jwt__ExpiryMinutes: "60"
+      Gemini__ApiKey: "${GEMINI_API_KEY}"
+    ports:
+      - "5293:8080"
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: talenttrack-client
+    depends_on:
+      - api
+    ports:
+      - "5173:80"
+
+volumes:
+  talenttrack_pgdata:
